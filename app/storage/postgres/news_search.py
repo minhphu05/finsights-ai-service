@@ -1,4 +1,8 @@
-"""Read-only access to the news chunk table filled by the ingestion job, for evaluation."""
+"""Read-only access to the news chunk table filled by the ingestion job.
+
+The async functions serve the evaluation; `nearest_chunk_texts` serves the agent's
+`search_news_content` tool.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +11,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import LiteralString
 
+import psycopg
 from pgvector import Vector
-from pgvector.psycopg import register_vector_async
+from pgvector.psycopg import register_vector, register_vector_async
 from psycopg import AsyncConnection
 from sqlalchemy.engine import make_url
 
@@ -31,11 +36,28 @@ NEAREST_SQL = f"""
 """
 
 
-async def connect(dsn: str | None = None) -> AsyncConnection:
-    """A read-only connection from POSTGRES_RAG_DSN and POSTGRES_EMBEDDINGS_PASSWORD.
+# The same exact scan as NEAREST_SQL, so the agent gets the chunks the evaluation measured,
+# with the text and article of each; either bound of the period may be left open.
+NEAREST_TEXT_SQL = """
+    SELECT article_uid, text, 1 - (embedding <=> %(vector)s) AS similarity
+    FROM public.news_article_chunks
+    WHERE embedding_model = %(model)s
+      AND (%(start)s::timestamptz IS NULL OR published_at >= %(start)s::timestamptz)
+      AND (%(end)s::timestamptz IS NULL OR published_at < %(end)s::timestamptz)
+    ORDER BY (embedding <=> %(vector)s) + 0, id
+    LIMIT %(limit)s
+"""
 
-    psycopg needs a selector event loop, which is not the Windows default.
-    """
+# Newest article that has vectors: the embedding job runs after ingestion, so it may lag
+# the MySQL news table.
+LATEST_SQL = """
+    SELECT MAX(published_at) FROM public.news_article_chunks
+    WHERE embedding_model = %(model)s
+"""
+
+
+def _conninfo(dsn: str | None) -> str:
+    """Connection string from POSTGRES_RAG_DSN and POSTGRES_EMBEDDINGS_PASSWORD."""
     raw_dsn = dsn or os.getenv("POSTGRES_RAG_DSN", "").strip()
     if not raw_dsn:
         raise RuntimeError("POSTGRES_RAG_DSN is required for vector search")
@@ -44,8 +66,16 @@ async def connect(dsn: str | None = None) -> AsyncConnection:
     if password and not url.password:
         url = url.set(password=password)
     url = url.set(drivername="postgresql")
+    return url.render_as_string(hide_password=False)
+
+
+async def connect(dsn: str | None = None) -> AsyncConnection:
+    """A read-only connection from POSTGRES_RAG_DSN and POSTGRES_EMBEDDINGS_PASSWORD.
+
+    psycopg needs a selector event loop, which is not the Windows default.
+    """
     connection = await AsyncConnection.connect(
-        url.render_as_string(hide_password=False),
+        _conninfo(dsn),
         autocommit=True,
         connect_timeout=10,
     )
@@ -96,3 +126,38 @@ async def nearest_chunks(
         "limit": limit,
     }
     return await _fetch(connection, NEAREST_SQL, params)
+
+
+def nearest_chunk_texts(
+    vector: Sequence[float],
+    *,
+    model: str,
+    start: datetime | None,
+    end: datetime | None,
+    limit: int,
+    dsn: str | None = None,
+) -> tuple[list[tuple[str, str, float]], datetime | None]:
+    """((article_uid, text, cosine similarity) of the `limit` chunks in [start, end) closest
+    to `vector`, newest chunk publication time of `model`).
+
+    Synchronous on purpose: callers run it in a thread (asyncio.to_thread), so it works on
+    any event loop, including the Windows default that async psycopg cannot use.
+    """
+    params = {
+        "vector": Vector(list(vector)),
+        "model": model,
+        "start": start,
+        "end": end,
+        "limit": limit,
+    }
+    with psycopg.connect(
+        _conninfo(dsn), autocommit=True, connect_timeout=10
+    ) as connection:
+        # `connection.read_only` does not apply in autocommit mode: set the session GUC.
+        connection.execute("SET default_transaction_read_only TO true")
+        register_vector(connection)
+        rows = connection.execute(NEAREST_TEXT_SQL, params).fetchall()
+        latest = connection.execute(LATEST_SQL, {"model": model}).fetchone()
+    return [(uid, text, float(sim)) for uid, text, sim in rows], (
+        latest[0] if latest else None
+    )

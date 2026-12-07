@@ -18,6 +18,7 @@ from app.graph.nodes.agent import AgentRunError
 from app.graph.workflow import run_agent
 from app.schemas.runs import RunRequest, RunResponse, ToolCallTrace
 from app.tools.calculator.calculate import calculate_tool
+from app.tools.rag.search_news_content import search_news_content_tool
 from app.tools.sql.count_news import count_news_tool
 from app.tools.sql.get_news_article import get_news_article_tool
 from app.tools.sql.resolve_security import resolve_security_tool
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 NEWS_TOOLS = [
     search_news_tool,
+    search_news_content_tool,
     count_news_tool,
     get_news_article_tool,
     resolve_security_tool,
