@@ -91,6 +91,45 @@ class NewsSearchInput(BaseModel):
         return self
 
 
+class NewsContentSearchInput(BaseModel):
+    """Arguments of the search_news_content tool. Descriptions are shown to the LLM."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    query: str = Field(
+        min_length=2,
+        max_length=300,
+        description=(
+            "The user's question as one natural sentence, with the company name and the "
+            "fact asked about (e.g. 'Lợi nhuận quý 3 của FPT là bao nhiêu?'). Matched by "
+            "meaning against the article text, not by exact keywords."
+        ),
+    )
+    date_from: date | None = Field(
+        default=None,
+        description="Earliest publication date, inclusive (YYYY-MM-DD).",
+    )
+    date_to: date | None = Field(
+        default=None,
+        description="Latest publication date, inclusive (YYYY-MM-DD).",
+    )
+    limit: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        description=(
+            "Maximum number of articles to return (1-10). Keep the default unless the "
+            "user asks for more articles than it."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def check_dates(self) -> Self:
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from cannot be later than date_to")
+        return self
+
+
 class NewsSecurityMatch(BaseModel):
     """A ticker linked to an article, with how the link was made."""
 
