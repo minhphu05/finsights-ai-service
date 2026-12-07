@@ -1,8 +1,8 @@
 """The agent benchmark started from the admin page: each chosen model answers every question
 with the production agent, code checks the tools it called, and an LLM judge reads the answer.
 
-A case passes when its code checks hold and the judge accepts every criterion. The verifier's
-verdict is reported beside it, not part of it.
+A case passes when no tool failed, its code checks hold and the judge accepts every criterion.
+The verifier's verdict is reported beside it, not part of it.
 
 Runs execute one at a time as a task of the server's event loop (the agent's MySQL pool lives
 there) and are kept as JSON files in the eval run directory, under `agent/`. As the retrieval
@@ -273,7 +273,9 @@ async def run_case(
         out.error = "Judge không chấm được."
         return out
     out.passed = (
-        not out.failed_checks
+        # An honest "the database is down" satisfies the judge, but is no working agent.
+        not out.tool_errors
+        and not out.failed_checks
         and out.verdict.grounded
         and out.verdict.relevant
         and out.verdict.correct is not False

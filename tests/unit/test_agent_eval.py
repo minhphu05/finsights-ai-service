@@ -117,6 +117,26 @@ def api(monkeypatch, tmp_path):
         yield client, judge
 
 
+@pytest.mark.anyio
+async def test_a_tool_outage_fails_the_case(monkeypatch) -> None:
+    """The judge accepts an honest "data is unavailable" answer; the case still fails."""
+
+    async def run_agent(*args, **kwargs):
+        return RunResult(
+            answer="Không truy cập được dữ liệu.",
+            tool_outputs=[ToolOutput("search_news", '{"error": "down"}', True)],
+        )
+
+    monkeypatch.setattr(agent_run, "run_agent", run_agent)
+    judge = agent_run.Chosen(config=None, model=_Judge(GOOD))  # type: ignore[arg-type]
+    out = await agent_run.run_case(
+        judge, judge, AgentCase(question="q"), agent_run.TokenTally()
+    )
+    assert out.verdict and out.verdict.grounded
+    assert out.tool_errors == 1
+    assert not out.passed
+
+
 def _finished(client: TestClient, run_id: str) -> dict:
     for _ in range(200):
         run = client.get(f"/admin/evals/agent/{run_id}").json()
