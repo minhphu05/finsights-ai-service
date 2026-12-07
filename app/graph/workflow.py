@@ -22,6 +22,7 @@ from app.graph.nodes.agent import (
     build_user_message,
     final_answer,
     token_usage,
+    tool_outputs,
     trace_tool_calls,
 )
 from app.graph.nodes.verifier import VerifyResult, feedback_message, verify_answer
@@ -218,4 +219,5 @@ async def run_agent(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cache_read_tokens=cache_read_tokens,
+        tool_outputs=tool_outputs(messages),
     )

@@ -1,4 +1,4 @@
-"""The retrieval benchmark an admin runs: start it, follow it, list past runs.
+"""The retrieval and agent benchmarks an admin runs: start, follow, list past runs.
 
 The gateway authenticates the admin. A run takes minutes, so POST answers at once with its
 id and the page polls GET until the status is no longer queued or running.
@@ -10,10 +10,45 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path
 
+from app.schemas.agent_evals import (
+    AgentEvalOptions,
+    AgentEvalRequest,
+    AgentRun,
+    AgentRunList,
+)
 from app.schemas.evals import EvalOptions, EvalRequest, EvalRun, EvalRunList
-from evals.runners import admin_run
+from evals.runners import admin_run, agent_run
 
 router = APIRouter(prefix="/admin/evals", tags=["admin"])
+
+RunId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
+
+
+@router.get("/agent/options", response_model=AgentEvalOptions)
+def agent_options() -> AgentEvalOptions:
+    return agent_run.options()
+
+
+@router.post("/agent", response_model=AgentRun, status_code=202)
+async def start_agent_run(body: AgentEvalRequest) -> AgentRun:
+    try:
+        agents, judge = agent_run.choose_models(body)
+    except admin_run.Rejected as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    return agent_run.submit(uuid.uuid4().hex, body, agents, judge)
+
+
+@router.get("/agent", response_model=AgentRunList)
+def list_agent_runs() -> AgentRunList:
+    return AgentRunList(runs=agent_run.store.list())
+
+
+@router.get("/agent/{run_id}", response_model=AgentRun)
+def get_agent_run(run_id: RunId) -> AgentRun:
+    run = agent_run.store.get(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lần chạy.")
+    return run
 
 
 @router.get("/options", response_model=EvalOptions)

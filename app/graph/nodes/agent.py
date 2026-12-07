@@ -36,6 +36,15 @@ class ToolCallRecord:
 
 
 @dataclass
+class ToolOutput:
+    """What one tool call returned to the model."""
+
+    name: str
+    content: str
+    ok: bool
+
+
+@dataclass
 class RunResult:
     answer: str
     tool_calls: list[ToolCallRecord] = field(default_factory=list)
@@ -46,6 +55,16 @@ class RunResult:
     output_tokens: int | None = None
     # Part of input_tokens served from the provider's prompt cache (billed far cheaper).
     cache_read_tokens: int | None = None
+    # For the agent benchmark's judge; the API responses do not expose it.
+    tool_outputs: list[ToolOutput] = field(default_factory=list)
+
+
+def tool_outputs(messages: Sequence[BaseMessage]) -> list[ToolOutput]:
+    return [
+        ToolOutput(m.name or "", str(m.content), m.status != "error")
+        for m in messages
+        if isinstance(m, ToolMessage)
+    ]
 
 
 def token_usage(
