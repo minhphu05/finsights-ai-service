@@ -8,7 +8,7 @@
 # admin benchmark. A self-hosted model is 0; leave them out when the price is unknown.
 
 embedding:
-  default: voyage-4
+  default: bge-m3
   models:
     # `dialect` is the API the model speaks: voyage | cloudflare.
     - id: voyage-4
