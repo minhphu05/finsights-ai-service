@@ -6,6 +6,7 @@ import pytest
 
 from app.integrations import key_store
 from app.integrations.embeddings import online as mod
+from app.integrations.providers import get_registry
 
 KEY = "pa-secret-key-for-tests"
 
@@ -14,6 +15,9 @@ KEY = "pa-secret-key-for-tests"
 def key(monkeypatch: pytest.MonkeyPatch) -> None:
     key_store.save("voyage", KEY)
     monkeypatch.setattr(mod.asyncio, "sleep", _no_sleep)
+    # These tests exercise the Voyage dialect, whatever models.yaml picks as default.
+    voyage = next(p for p in get_registry().providers if p.id == "voyage-4")
+    monkeypatch.setattr(mod, "get_provider", lambda kind: voyage)
 
 
 async def _no_sleep(seconds: float) -> None:
