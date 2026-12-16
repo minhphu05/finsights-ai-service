@@ -62,8 +62,10 @@ def _op_config_schema(
     default_provider: str = "auto",
     default_base_url: str = "",
     default_postgres_target: str = "primary",
+    default_api_key_env: str = "NEWS_EMBEDDING_API_KEY",
     default_ollama_concurrency: int = 1,
     default_page_size: int = 100,
+    default_require_month_coverage: bool = False,
 ):
     return {
         "start_date": Field(
@@ -102,7 +104,9 @@ def _op_config_schema(
         "postgres_target": Field(
             String,
             default_value=default_postgres_target,
-            description="primary writes to finsights_embeddings; qwen writes to finsights_embeddings_qwen",
+            description=(
+                "primary, qwen, or voyage3_large; each target writes to an isolated database"
+            ),
         ),
         "cloudflare_account_id": Field(
             String,
@@ -113,7 +117,10 @@ def _op_config_schema(
             StringSource,
             default_value="",
             is_required=False,
-            description="Use an environment source for hosted providers; Ollama does not require a key",
+            description=(
+                f"Use an environment source (default key env: {default_api_key_env}); "
+                "Ollama does not require a key"
+            ),
         ),
         "page_size": Field(
             Int,
@@ -124,6 +131,14 @@ def _op_config_schema(
             bool,
             default_value=False,
             description="Clean and chunk only; do not call embedding APIs or write pgvector",
+        ),
+        "require_month_coverage": Field(
+            bool,
+            default_value=default_require_month_coverage,
+            description=(
+                "Fail unless every calendar month in the requested window has eligible "
+                "source articles and stored vectors"
+            ),
         ),
     }
 
@@ -140,7 +155,13 @@ def _postgres_dsn_for_target(target: str) -> str:
             .set(database="finsights_embeddings_qwen")
             .render_as_string(hide_password=False)
         )
-    raise ValueError("postgres_target must be 'primary' or 'qwen'")
+    if target == "voyage3_large":
+        return (
+            make_url(base_dsn)
+            .set(database="finsights_embeddings_voyage3_large")
+            .render_as_string(hide_password=False)
+        )
+    raise ValueError("postgres_target must be 'primary', 'qwen', or 'voyage3_large'")
 
 
 def _execute_news_embedding_op(context):
@@ -183,6 +204,7 @@ def _execute_news_embedding_op(context):
         ),
         page_size=int(config["page_size"]),
         dry_run=bool(config["dry_run"]),
+        require_month_coverage=bool(config["require_month_coverage"]),
         progress=context.log.info,
     )
     context.log.info("News embedding run summary: %s", summary)
@@ -217,6 +239,28 @@ def preprocess_chunk_embed_news_qwen(context):
     _execute_news_embedding_op(context)
 
 
+@op(
+    name="preprocess_chunk_embed_news_voyage3_large",
+    out=Out(Nothing),
+    config_schema=_op_config_schema(
+        default_start_date="2026-01-01",
+        default_end_date="2026-12-15",
+        default_model="voyage-3-large",
+        default_provider="voyage",
+        default_postgres_target="voyage3_large",
+        default_api_key_env="VOYAGE_API_KEY",
+        default_page_size=100,
+        default_require_month_coverage=True,
+    ),
+    description=(
+        "Backfill licensed financial-news chunks for 2026-01-01 through 2026-12-15 "
+        "into the isolated voyage-3-large pgvector database."
+    ),
+)
+def preprocess_chunk_embed_news_voyage3_large(context):
+    _execute_news_embedding_op(context)
+
+
 @job(
     name="news_embedding_backfill_job",
     tags=_run_tags(),
@@ -233,6 +277,18 @@ def news_embedding_backfill_job():
 )
 def news_embedding_qwen_backfill_job():
     preprocess_chunk_embed_news_qwen()
+
+
+@job(
+    name="news_embedding_voyage3_large_backfill_job",
+    tags=_run_tags(),
+    description=(
+        "Backfill published, licensed, financially relevant 2026 news into the "
+        "voyage-3-large vector database; verifies monthly source and vector coverage."
+    ),
+)
+def news_embedding_voyage3_large_backfill_job():
+    preprocess_chunk_embed_news_voyage3_large()
 
 
 @schedule(
@@ -264,7 +320,48 @@ def news_embedding_daily_schedule(context):
     )
 
 
+@schedule(
+    job=news_embedding_voyage3_large_backfill_job,
+    cron_schedule="0 5 * * *",
+    execution_timezone="Asia/Ho_Chi_Minh",
+    name="news_embedding_voyage3_large_daily_schedule",
+    default_status=DefaultScheduleStatus.STOPPED,
+    description=(
+        "Daily previous-day Voyage 3 Large indexing into its dedicated database. "
+        "Enable after VOYAGE_API_KEY and PostgreSQL access are configured."
+    ),
+)
+def news_embedding_voyage3_large_daily_schedule(context):
+    publication_day = context.scheduled_execution_time.astimezone(
+        LOCAL_TZ
+    ).date() - timedelta(days=1)
+    op_config = {
+        "start_date": publication_day.isoformat(),
+        "end_date": publication_day.isoformat(),
+        "embedding_model": "voyage-3-large",
+        "embedding_provider": "voyage",
+        "postgres_target": "voyage3_large",
+        "api_key": {"env": "VOYAGE_API_KEY"},
+        "page_size": 100,
+        "dry_run": False,
+        "require_month_coverage": False,
+    }
+    return RunRequest(
+        run_key=f"news-embedding-voyage-3-large-{publication_day.isoformat()}",
+        run_config={
+            "ops": {"preprocess_chunk_embed_news_voyage3_large": {"config": op_config}}
+        },
+    )
+
+
 defs = Definitions(
-    jobs=[news_embedding_backfill_job, news_embedding_qwen_backfill_job],
-    schedules=[news_embedding_daily_schedule],
+    jobs=[
+        news_embedding_backfill_job,
+        news_embedding_qwen_backfill_job,
+        news_embedding_voyage3_large_backfill_job,
+    ],
+    schedules=[
+        news_embedding_daily_schedule,
+        news_embedding_voyage3_large_daily_schedule,
+    ],
 )

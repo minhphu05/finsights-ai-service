@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import psycopg
 from pgvector.psycopg import register_vector
@@ -81,6 +82,28 @@ class NewsChunkStore:
                 embedding_model=str(model),
             )
         return result
+
+    def article_counts_by_month(
+        self, *, start_utc: datetime, end_utc: datetime, embedding_model: str
+    ) -> dict[str, int]:
+        """Count distinct indexed source articles by Vietnam publication month."""
+        start = start_utc.replace(tzinfo=UTC) if start_utc.tzinfo is None else start_utc
+        end = end_utc.replace(tzinfo=UTC) if end_utc.tzinfo is None else end_utc
+        with self.connection.cursor() as cursor:
+            cursor.execute(
+                f"""SELECT to_char(
+                           published_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM'
+                       ) AS publication_month,
+                       COUNT(DISTINCT article_uid)
+                    FROM {TABLE}
+                   WHERE published_at >= %s
+                     AND published_at < %s
+                     AND embedding_model = %s
+                   GROUP BY publication_month
+                   ORDER BY publication_month""",
+                (start, end, embedding_model),
+            )
+            return {str(month): int(count) for month, count in cursor.fetchall()}
 
     def remove_articles(self, article_uids: Sequence[str]) -> int:
         if not article_uids:

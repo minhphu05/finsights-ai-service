@@ -68,3 +68,33 @@ Chunking packs adjacent paragraphs, splits oversized paragraphs at sentence/word
 ## Run summary
 
 Dagster logs contain counts for rows read/skipped/eligible, source counts, cleaning changes, chunks created/unchanged/embedded/upserted, request count, and token count when the provider returns it. Cloudflare neuron consumption is authoritative in the account usage dashboard; the API response does not consistently expose a neuron counter.
+
+## Isolated Voyage 3 Large backfill
+
+CoreDB provisions `finsights_embeddings_voyage3_large`, using the same `public.news_article_chunks` schema and `vector(1024)` column as the other model stores. Voyage 3 Large's API default is 1,024 dimensions. The separate database prevents mixing its vectors with BGE-M3, Qwen, or any other model. The existing article cleaner and paragraph chunker are shared across targets so model comparisons use identical text and chunk boundaries.
+
+The dedicated Dagster job defaults to the requested inclusive Vietnam date range and checks month by month that eligible licensed source articles match stored article counts. It fails when a month is missing or a source/vector count differs:
+
+```yaml
+ops:
+  preprocess_chunk_embed_news_voyage3_large:
+    config:
+      start_date: "2026-01-01"
+      end_date: "2026-12-15"
+      embedding_model: "voyage-3-large"
+      embedding_provider: "voyage"
+      postgres_target: "voyage3_large"
+      api_key:
+        env: VOYAGE_API_KEY
+      page_size: 100
+      dry_run: false
+      require_month_coverage: true
+```
+
+Launch `news_embedding_voyage3_large_backfill_job`. The API key is read from `VOYAGE_API_KEY` in the `dagster-pipeline-secrets` Kubernetes Secret. Never include its value in Dagster config or source control. The job is resumable: completed pages remain committed and rerunning skips unchanged `(article_uid, chunk_index, content_hash, embedding_model)` rows.
+
+The matching `news_embedding_voyage3_large_daily_schedule` indexes the prior Vietnam calendar day at 05:00 and defaults to stopped. Enable it after the historical backfill completes and the API key is provisioned. This creates an isolated embedding store; it does not switch the live FastAPI retrieval path to that database.
+
+Voyage lists `voyage-3-large` as a previous-generation model, with API availability currently scheduled to end on 2027-06-01. This is the requested comparison corpus; plan to re-embed into a supported model before its service end date. [Voyage model lifecycle](https://docs.voyageai.com/docs/choose-a-model)
+
+The API accepts up to 1,000 inputs and 120,000 tokens per request for this model. The pipeline sends at most 64 chunks per request; each chunk is much smaller than the model's 32,000-token per-input context. The API defaults to 1,024 dimensions unless another output dimension is requested. [Voyage embeddings guide](https://docs.voyageai.com/docs/embeddings)

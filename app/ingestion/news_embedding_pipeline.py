@@ -68,6 +68,10 @@ class _ChunkStore(Protocol):
         self, *, articles: Sequence[dict], embedding_model: str
     ) -> int: ...
 
+    def article_counts_by_month(
+        self, *, start_utc: datetime, end_utc: datetime, embedding_model: str
+    ) -> Mapping[str, int]: ...
+
     def close(self) -> None: ...
 
 
@@ -123,6 +127,26 @@ def _utc_aware(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def _month_key(value: datetime | None) -> str | None:
+    timestamp = _utc_aware(value)
+    return timestamp.astimezone(VIETNAM_TZ).strftime("%Y-%m") if timestamp else None
+
+
+def _months_in_window(start_date: str, end_date: str) -> list[str]:
+    start = date.fromisoformat(start_date).replace(day=1)
+    end = date.fromisoformat(end_date).replace(day=1)
+    months: list[str] = []
+    current = start
+    while current <= end:
+        months.append(current.strftime("%Y-%m"))
+        current = (
+            date(current.year + 1, 1, 1)
+            if current.month == 12
+            else date(current.year, current.month + 1, 1)
+        )
+    return months
 
 
 async def _fetch_page(
@@ -240,6 +264,7 @@ def run_news_embedding_window(
     postgres_dsn: str | None = None,
     page_size: int = PAGE_SIZE_DEFAULT,
     dry_run: bool = False,
+    require_month_coverage: bool = False,
     store: _ChunkStore | None = None,
     embedder: _Embedder | None = None,
     progress: Callable[[str], None] | None = None,
@@ -247,6 +272,8 @@ def run_news_embedding_window(
     """Run one resumable page at a time; each page is committed only after embeddings return."""
     if not 1 <= page_size <= 500:
         raise ValueError("page_size must be between 1 and 500")
+    if require_month_coverage and dry_run:
+        raise ValueError("require_month_coverage cannot be combined with dry_run")
     if (
         embedding_provider.strip().casefold() != "ollama"
         and not api_key.strip()
@@ -272,6 +299,7 @@ def run_news_embedding_window(
     counts: Counter[str] = Counter()
     per_source: Counter[str] = Counter()
     clean_counts: Counter[str] = Counter()
+    eligible_by_month: Counter[str] = Counter()
     chunk_total = 0
     batch_total = 0
     request_total = 0
@@ -328,6 +356,9 @@ def run_news_embedding_window(
                 row["_chunks"] = chunks
                 row["_published_at_utc"] = _utc_aware(row.get("published_at"))
                 candidate_rows.append(row)
+                month = _month_key(row.get("published_at"))
+                if month:
+                    eligible_by_month[month] += 1
                 chunks_by_uid[uid] = chunks
                 per_source[source] += 1
                 counts["articles_eligible"] += 1
@@ -423,6 +454,65 @@ def run_news_embedding_window(
                 f"requests={request_total - page_request_start} after_id={after_id}"
             )
 
+        stored_by_month: dict[str, int] | None = None
+        if store is not None and not dry_run:
+            coverage_reader = getattr(store, "article_counts_by_month", None)
+            if callable(coverage_reader):
+                stored_by_month = dict(
+                    coverage_reader(
+                        start_utc=start_utc,
+                        end_utc=end_utc,
+                        embedding_model=embedding_model,
+                    )
+                )
+                missing_vectors = {
+                    month: expected - stored_by_month.get(month, 0)
+                    for month, expected in eligible_by_month.items()
+                    if stored_by_month.get(month, 0) < expected
+                }
+                if missing_vectors:
+                    raise NewsEmbeddingRunError(
+                        "PostgreSQL coverage is below eligible MySQL article counts by month: "
+                        f"{missing_vectors}"
+                    )
+            elif require_month_coverage:
+                raise NewsEmbeddingRunError(
+                    "The configured vector store cannot verify monthly article coverage"
+                )
+
+        required_months = _months_in_window(start_date, end_date)
+        missing_source_months = [
+            month for month in required_months if not eligible_by_month.get(month)
+        ]
+        missing_vector_months = (
+            [month for month in required_months if not stored_by_month.get(month)]
+            if stored_by_month is not None
+            else []
+        )
+        coverage_count_mismatches = (
+            {
+                month: {
+                    "eligible_articles": eligible_by_month.get(month, 0),
+                    "stored_articles": stored_by_month.get(month, 0),
+                }
+                for month in required_months
+                if eligible_by_month.get(month, 0) != stored_by_month.get(month, 0)
+            }
+            if stored_by_month is not None
+            else {}
+        )
+        if require_month_coverage and (
+            missing_source_months
+            or missing_vector_months
+            or coverage_count_mismatches
+        ):
+            raise NewsEmbeddingRunError(
+                "Monthly coverage is incomplete for the requested window; "
+                f"no eligible source articles={missing_source_months}, "
+                f"no stored vectors={missing_vector_months}, "
+                f"source/vector count mismatches={coverage_count_mismatches}"
+            )
+
         summary = {
             "start_date": start_date,
             "end_date": end_date,
@@ -432,6 +522,15 @@ def run_news_embedding_window(
             "pages": batch_total,
             "counts": dict(counts),
             "articles_by_source": dict(per_source),
+            "eligible_articles_by_month": dict(sorted(eligible_by_month.items())),
+            "stored_articles_by_month": (
+                dict(sorted(stored_by_month.items()))
+                if stored_by_month is not None
+                else None
+            ),
+            "missing_source_months": missing_source_months,
+            "missing_vector_months": missing_vector_months,
+            "coverage_count_mismatches": coverage_count_mismatches,
             "cleaning": dict(clean_counts),
             "chunks_created": chunk_total,
             "provider_requests": request_total,

@@ -63,6 +63,8 @@ During implementation, use `input_type="document"` for indexed content and
 Record the model and dimension for each index. Switching between model families
 requires re-embedding the indexed corpus; matching dimensions alone do not establish compatibility.
 
+The offline Dagster pipeline also supports an isolated `voyage-3-large` comparison corpus in PostgreSQL `finsights_embeddings_voyage3_large`. Its backfill defaults to 2026-01-01 through 2026-12-15 and checks monthly source/vector coverage. This does not change the online retrieval database. Voyage lists `voyage-3-large` as a previous-generation model and currently schedules API availability to end on 2027-06-01; plan a migration before then. See [`docs/news-embedding-backfill.md`](docs/news-embedding-backfill.md) and the [Voyage model lifecycle](https://docs.voyageai.com/docs/choose-a-model).
+
 PostgreSQL's built-in full-text search does not implement BM25. Select a BM25
 extension or a separately identified lexical baseline before implementing hybrid retrieval.
 
