@@ -188,7 +188,7 @@ def choose_models(request: EvalRequest) -> Models:
 async def check_vectors(request: EvalRequest, model: ProviderConfig) -> None:
     """Reject the run when pgvector has nothing of this model for a question's period."""
     try:
-        connection = await news_search.connect()
+        connection = await news_search.connect(database=model.database)
         try:
             missing = [
                 (first, last)
@@ -434,7 +434,7 @@ async def execute(
     price = prices(models)
     paid: list[retrieval.Call] = []  # the calls really made
     began = time.perf_counter()
-    connection = await news_search.connect()
+    connection = await news_search.connect(database=models.embedding.database)
     try:
         index = PgVectorIndex(connection, models.embedding, cases)
         if models.rerank:

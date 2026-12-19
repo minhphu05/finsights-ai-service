@@ -165,6 +165,7 @@ async def search_news_content(args: NewsContentSearchInput) -> dict[str, Any]:
         start=start,
         end=end,
         limit=POOL,
+        database=provider.database,
     )
     picked: Picked = []
     if chunks:

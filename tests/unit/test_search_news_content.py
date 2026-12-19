@@ -131,7 +131,9 @@ def pipeline(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         return {}
 
     monkeypatch.setattr(
-        mod, "get_provider", lambda kind: SimpleNamespace(model="voyage-x")
+        mod,
+        "get_provider",
+        lambda kind: SimpleNamespace(model="voyage-x", database="db-x"),
     )
     monkeypatch.setattr(mod, "embed", fake_embed)
     monkeypatch.setattr(mod, "nearest_chunk_texts", fake_nearest)
@@ -157,6 +159,7 @@ async def test_pipeline_runs_gate10_and_cuts_to_limit_after_skipping_removed(
     assert pipeline["embed"] == (["Lợi nhuận FPT?"], "query")
     nearest = pipeline["nearest"]
     assert nearest["limit"] == mod.POOL and nearest["model"] == "voyage-x"
+    assert nearest["database"] == "db-x"
     # Vietnam days -> UTC bounds, end exclusive.
     assert nearest["start"] == datetime(2026, 3, 31, 17, 0, tzinfo=UTC)
     assert nearest["end"] == datetime(2026, 4, 30, 17, 0, tzinfo=UTC)

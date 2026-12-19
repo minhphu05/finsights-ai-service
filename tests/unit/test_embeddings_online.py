@@ -16,7 +16,7 @@ def key(monkeypatch: pytest.MonkeyPatch) -> None:
     key_store.save("voyage", KEY)
     monkeypatch.setattr(mod.asyncio, "sleep", _no_sleep)
     # These tests exercise the Voyage dialect, whatever models.yaml picks as default.
-    voyage = next(p for p in get_registry().providers if p.id == "voyage-4")
+    voyage = next(p for p in get_registry().providers if p.id == "voyage-3-large")
     monkeypatch.setattr(mod, "get_provider", lambda kind: voyage)
 
 
@@ -62,7 +62,7 @@ async def test_embeds_in_order_across_batches() -> None:
     assert len(result.vectors) == 130 and result.tokens == 390
     assert result.vectors[0] == [0.0, 1.0] and result.vectors[129] == [1.0, 1.0]
     assert [len(b["input"]) for b in seen] == [128, 2]
-    assert seen[0]["input_type"] == "document" and seen[0]["model"] == "voyage-4"
+    assert seen[0]["input_type"] == "document" and seen[0]["model"] == "voyage-3-large"
 
 
 @pytest.mark.anyio

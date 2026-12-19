@@ -72,6 +72,6 @@ def test_health_reports_missing_keys_without_calling_providers() -> None:
     assert body["status"] == "not_configured"
     assert body["jev"]["keys"] == ["typesafe"]
     assert body["llm"]["deepseek"]["keys"] == ["deepseek"]
-    voyage = next(p for p in body["embedding"] if p["id"] == "voyage-4")
+    voyage = next(p for p in body["embedding"] if p["id"] == "voyage-3-large")
     assert voyage["status"] == "not_configured"
     assert voyage["keys"] == ["voyage"]

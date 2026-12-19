@@ -11,20 +11,23 @@ embedding:
   default: bge-m3
   models:
     # `dialect` is the API the model speaks: voyage | cloudflare.
-    - id: voyage-4
+    - id: voyage-3-large
       dialect: voyage
-      model: voyage-4
+      model: voyage-3-large
+      # pgvector database holding this model's chunks, on the POSTGRES_RAG_DSN server.
+      database: finsights_embeddings_voyage3_large
       url: https://api.voyageai.com/v1/embeddings
       api_key_ref: key:voyage
       # Must match the pgvector column.
       dimensions: 1024
-      price_input_per_mtok: 0.06
+      price_input_per_mtok: 0.18
       price_output_per_mtok: 0
 
     # Cloudflare Workers AI, 1024 dimensions. Select it with `default: bge-m3`.
     - id: bge-m3
       dialect: cloudflare
       model: "@cf/baai/bge-m3"
+      database: finsights_embeddings
       url: "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
       api_key_ref: key:cloudflare
       account_id_ref: key:cloudflare_account_id
