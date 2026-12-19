@@ -31,7 +31,8 @@ def pgvector(monkeypatch, tmp_path) -> dict:
         (2, "a2", "Tiêu đề: Lãi suất\n\nlãi suất giảm", published),
     ]
 
-    async def connect():
+    async def connect(*, database=None):
+        seen["database"] = database
         return _Connection()
 
     async def has_chunks(connection, model, start, end):
@@ -114,6 +115,7 @@ def test_run_without_rerank_and_decision_runs_what_it_can(pgvector) -> None:
     assert run["progress"] == {"done": 3, "total": 3}
     assert pgvector["models"] == {"@cf/baai/bge-m3"}
     assert pgvector["embedded_with"] == "bge-m3"
+    assert pgvector["database"] == "finsights_embeddings"
     # 1-31 October in Vietnam (UTC+7), end exclusive.
     assert pgvector["period"] == (
         datetime(2026, 9, 30, 17, tzinfo=UTC),
@@ -140,9 +142,11 @@ def test_a_failing_strategy_does_not_stop_the_others(pgvector, monkeypatch) -> N
 
 
 def test_a_model_without_vectors_is_rejected(pgvector) -> None:
-    response = client.post("/admin/evals/retrieval", json=_body(embedding="voyage-4"))
+    response = client.post(
+        "/admin/evals/retrieval", json=_body(embedding="voyage-3-large")
+    )
     assert response.status_code == 409
-    assert "voyage-4" in response.json()["detail"]
+    assert "voyage-3-large" in response.json()["detail"]
     assert client.get("/admin/evals/retrieval").json() == {"runs": []}
 
 

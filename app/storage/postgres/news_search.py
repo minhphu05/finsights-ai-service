@@ -56,8 +56,9 @@ LATEST_SQL = """
 """
 
 
-def _conninfo(dsn: str | None) -> str:
-    """Connection string from POSTGRES_RAG_DSN and POSTGRES_EMBEDDINGS_PASSWORD."""
+def _conninfo(dsn: str | None, database: str | None = None) -> str:
+    """Connection string from POSTGRES_RAG_DSN and POSTGRES_EMBEDDINGS_PASSWORD;
+    `database` replaces the one named in the DSN."""
     raw_dsn = dsn or os.getenv("POSTGRES_RAG_DSN", "").strip()
     if not raw_dsn:
         raise RuntimeError("POSTGRES_RAG_DSN is required for vector search")
@@ -66,16 +67,20 @@ def _conninfo(dsn: str | None) -> str:
     if password and not url.password:
         url = url.set(password=password)
     url = url.set(drivername="postgresql")
+    if database:
+        url = url.set(database=database)
     return url.render_as_string(hide_password=False)
 
 
-async def connect(dsn: str | None = None) -> AsyncConnection:
+async def connect(
+    dsn: str | None = None, *, database: str | None = None
+) -> AsyncConnection:
     """A read-only connection from POSTGRES_RAG_DSN and POSTGRES_EMBEDDINGS_PASSWORD.
 
     psycopg needs a selector event loop, which is not the Windows default.
     """
     connection = await AsyncConnection.connect(
-        _conninfo(dsn),
+        _conninfo(dsn, database),
         autocommit=True,
         connect_timeout=10,
     )
@@ -136,6 +141,7 @@ def nearest_chunk_texts(
     end: datetime | None,
     limit: int,
     dsn: str | None = None,
+    database: str | None = None,
 ) -> tuple[list[tuple[str, str, float]], datetime | None]:
     """((article_uid, text, cosine similarity) of the `limit` chunks in [start, end) closest
     to `vector`, newest chunk publication time of `model`).
@@ -151,7 +157,7 @@ def nearest_chunk_texts(
         "limit": limit,
     }
     with psycopg.connect(
-        _conninfo(dsn), autocommit=True, connect_timeout=10
+        _conninfo(dsn, database), autocommit=True, connect_timeout=10
     ) as connection:
         # `connection.read_only` does not apply in autocommit mode: set the session GUC.
         connection.execute("SET default_transaction_read_only TO true")

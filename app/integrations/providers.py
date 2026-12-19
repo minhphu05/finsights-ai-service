@@ -42,6 +42,8 @@ class ProviderConfig(BaseModel):
     dialect: Dialect | None = None
     # embedding only: vector size sent to the API (voyage)
     dimensions: Annotated[int, Field(ge=256, le=2048)] | None = None
+    # embedding only: database with this model's chunks; None keeps the one in POSTGRES_RAG_DSN
+    database: str | None = None
     # cloudflare only: reference to the account id the `url` template needs
     account_id_ref: Annotated[str, Field(pattern=r"^[a-z]+:.+$")] | None = None
     # USD per million tokens; 0 for a self-hosted model, None when unknown
