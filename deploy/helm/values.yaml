@@ -1,0 +1,46 @@
+fullnameOverride: finsights-ai-api
+
+image:
+  repository: ghcr.io/minhphu05/finsights-ai-service
+  tag: api-83e69bf1933a8b7031e615b3f5ad82fe7c578f95
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+secrets:
+  pipeline: dagster-pipeline-secrets
+  postgres: finsights-embeddings-postgresql-secret
+
+storage:
+  providerKeysClaim: finsights-ai-api-provider-keys
+  mysqlCaConfigMap: mysql-ca-certificates
+
+service:
+  type: ClusterIP
+  port: 8081
+
+resources:
+  requests:
+    cpu: 150m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 1536Mi
+
+env:
+  aiKeysFile: /opt/finsights-ai-service/data/provider_keys.json
+  sourceReadonlyDsn: mysql+aiomysql://finsights_ai_ro@129.221.137.201:3306/finsights_news?charset=utf8mb4
+  sourceTlsCa: /opt/finsights-ai-service/certs/mysql-node-2-ca.pem
+  chatDsn: mysql+aiomysql://finsights_ai_app@161.33.181.173:3306/finsights_ai?charset=utf8mb4
+  chatTlsCa: /opt/finsights-ai-service/certs/mysql-node-1-ca.pem
+  tls: "true"
+  tlsServerName: MySQL_Endpoint_Server
+  modelsFile: /opt/finsights-ai-service/configs/models.yaml
+  agentTimeoutSeconds: "120"
+  postgresRagDsn: postgresql+psycopg://finsights_embeddings_app@postgresql.finsights-platform.svc.cluster.local:5432/finsights_embeddings?sslmode=prefer
+
+networkPolicy:
+  enabled: true
+  gatewayNamespace: finsights-platform
+  gatewayInstance: finsights-backend
+  gatewayComponent: api-gateway

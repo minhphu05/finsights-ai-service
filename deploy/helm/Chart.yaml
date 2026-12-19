@@ -1,0 +1,6 @@
+apiVersion: v2
+name: finsights-ai-api
+description: Finsights AI HTTP API deployment
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

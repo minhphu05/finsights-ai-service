@@ -1,0 +1,80 @@
+name: Sync AI API image to Helm values
+
+on:
+  workflow_run:
+    workflows: ["Publish AI HTTP API image"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finsights-ai-api-gitops-main
+  cancel-in-progress: false
+
+jobs:
+  update-image-tag:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Update the chart image tag
+        env:
+          IMAGE_TAG: api-${{ github.event.workflow_run.head_sha }}
+          IMAGE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          values = Path("deploy/helm/values.yaml")
+          content = values.read_text(encoding="utf-8")
+          match = re.search(r"(?m)^  tag: (\S+)\s*$", content)
+          if match is None:
+              raise SystemExit("Could not find image.tag in deploy/helm/values.yaml")
+
+          current_tag = match.group(1)
+          new_tag = os.environ["IMAGE_TAG"]
+          current_sha = current_tag.removeprefix("api-")
+          new_sha = os.environ["IMAGE_SHA"]
+          if re.fullmatch(r"[0-9a-f]{40}", current_sha):
+              import subprocess
+
+              older = subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", new_sha, current_sha],
+                  check=False,
+              )
+              if older.returncode == 0:
+                  print(f"Keeping newer or already deployed image {current_tag}")
+                  raise SystemExit(0)
+              if older.returncode not in (0, 1):
+                  raise SystemExit("Could not compare the current and new image commits")
+
+          updated = re.sub(
+              r"(?m)^  tag: \S+\s*$",
+              f"  tag: {new_tag}",
+              content,
+              count=1,
+          )
+          values.write_text(updated, encoding="utf-8")
+          PY
+
+          if git diff --quiet -- deploy/helm/values.yaml; then
+            echo "Helm chart already references ${IMAGE_TAG}"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/helm/values.yaml
+          git commit -m "chore(deploy): use AI API image ${IMAGE_TAG}"
+          git push origin HEAD:main

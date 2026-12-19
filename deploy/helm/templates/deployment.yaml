@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "finsights-ai-api.fullname" . }}
+  labels:
+    {{- include "finsights-ai-api.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "finsights-ai-api.fullname" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "finsights-ai-api.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      dnsConfig:
+        options:
+          - name: use-vc
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: provider-keys
+          persistentVolumeClaim:
+            claimName: {{ .Values.storage.providerKeysClaim }}
+        - name: mysql-node-1-ca
+          configMap:
+            name: {{ .Values.storage.mysqlCaConfigMap }}
+            items:
+              - key: mysql-node-1-ca.pem
+                path: mysql-node-1-ca.pem
+        - name: eval-snapshots
+          emptyDir:
+            sizeLimit: 256Mi
+      containers:
+        - name: ai-api
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8081
+              protocol: TCP
+          volumeMounts:
+            - name: provider-keys
+              mountPath: /opt/finsights-ai-service/data
+            - name: mysql-node-1-ca
+              mountPath: /opt/finsights-ai-service/certs/mysql-node-1-ca.pem
+              subPath: mysql-node-1-ca.pem
+              readOnly: true
+            - name: eval-snapshots
+              mountPath: /opt/finsights-ai-service/evals/snapshots
+          env:
+            - name: AI_KEYS_FILE
+              value: {{ .Values.env.aiKeysFile | quote }}
+            - name: MYSQL_SOURCE_READONLY_DSN
+              value: {{ .Values.env.sourceReadonlyDsn | quote }}
+            - name: MYSQL_SOURCE_TLS_CA
+              value: {{ .Values.env.sourceTlsCa | quote }}
+            - name: MYSQL_CHAT_DSN
+              value: {{ .Values.env.chatDsn | quote }}
+            - name: MYSQL_CHAT_TLS_CA
+              value: {{ .Values.env.chatTlsCa | quote }}
+            - name: MYSQL_TLS
+              value: {{ .Values.env.tls | quote }}
+            - name: MYSQL_TLS_SERVER_NAME
+              value: {{ .Values.env.tlsServerName | quote }}
+            - name: AI_MODELS_FILE
+              value: {{ .Values.env.modelsFile | quote }}
+            - name: AGENT_TIMEOUT_SECONDS
+              value: {{ .Values.env.agentTimeoutSeconds | quote }}
+            - name: MYSQL_AI_RO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.pipeline }}
+                  key: MYSQL_AI_RO_PASSWORD
+            - name: MYSQL_AI_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.pipeline }}
+                  key: MYSQL_AI_APP_PASSWORD
+                  optional: true
+            - name: DEEPSEEK_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.pipeline }}
+                  key: DEEPSEEK_API_KEY
+                  optional: true
+            - name: POSTGRES_RAG_DSN
+              value: {{ .Values.env.postgresRagDsn | quote }}
+            - name: POSTGRES_EMBEDDINGS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.postgres }}
+                  key: POSTGRES_EMBEDDINGS_PASSWORD
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
