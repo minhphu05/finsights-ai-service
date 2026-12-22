@@ -239,3 +239,7 @@ outside version control. Store large artifacts externally and track their identi
 - [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview): workflow orchestration and state management.
 - [LangChain](https://docs.langchain.com/oss/python/langchain/overview): model and tool integrations.
 - [Voyage AI](https://docs.voyageai.com/docs/embeddings): embedding models and API usage.
+
+### Market index tool
+
+`get_market_index_candles` reads daily OHLC and volume from `finsights_market.market_index_candles`. Set `MYSQL_MARKET_READONLY_DSN` to a Node 2 connection whose database is `finsights_market`, and optionally `MYSQL_MARKET_RO_PASSWORD` when the password is injected separately. The account needs SELECT on that table. The existing Node 2 TLS settings apply. Results are bounded to 100 rows and indicate when truncated. Exact stored symbols are required; missing rows do not imply zero.

@@ -21,6 +21,7 @@ from app.tools.calculator.calculate import calculate_tool
 from app.tools.rag.search_news_content import search_news_content_tool
 from app.tools.sql.count_news import count_news_tool
 from app.tools.sql.get_news_article import get_news_article_tool
+from app.tools.sql.market_index import market_index_tool
 from app.tools.sql.resolve_security import resolve_security_tool
 from app.tools.sql.search_news import search_news_tool
 
@@ -28,6 +29,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 NEWS_TOOLS = [
+    market_index_tool,
     search_news_tool,
     search_news_content_tool,
     count_news_tool,
