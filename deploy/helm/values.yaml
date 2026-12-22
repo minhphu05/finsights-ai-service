@@ -2,7 +2,7 @@ fullnameOverride: finsights-ai-api
 
 image:
   repository: ghcr.io/minhphu05/finsights-ai-service
-  tag: api-a1a2857421858bde8ff75e335dc00b7acba53e1f
+  tag: api-543a5b07a2e600198e6b4a1d5854e5ecd8614f8d
   pullPolicy: IfNotPresent
 
 replicaCount: 1
