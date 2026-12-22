@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # (app/integrations/providers.py); provider keys in app/integrations/key_store.py.
 
     mysql_source_readonly_dsn: SecretStr = SecretStr("")
+    mysql_market_readonly_dsn: SecretStr = SecretStr("")
     # Node 1 finsights_ai: chat sessions and messages (read/write account).
     mysql_chat_dsn: SecretStr = SecretStr("")
 

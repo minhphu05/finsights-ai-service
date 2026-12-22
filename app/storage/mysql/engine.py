@@ -97,3 +97,31 @@ async def fetch_all(sql: str, params: dict | None = None) -> list[dict]:
     async with get_engine().connect() as conn:
         result = await conn.execute(text(sql), params or {})
         return [dict(row) for row in result.mappings()]
+
+
+@lru_cache
+def get_market_engine() -> AsyncEngine:
+    """Separate read-only connection to the market projection on Node 2."""
+    dsn = get_settings().mysql_market_readonly_dsn.get_secret_value()
+    if not dsn:
+        raise RuntimeError("MYSQL_MARKET_READONLY_DSN is not set")
+    password = os.getenv("MYSQL_MARKET_RO_PASSWORD", "")
+    if password and not make_url(dsn).password:
+        dsn = make_url(dsn).set(password=password).render_as_string(hide_password=False)
+    return create_async_engine(
+        dsn,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=0,
+        pool_recycle=1800,
+        connect_args=_connect_args(
+            get_settings().mysql_source_tls_ca,
+            init_command="SET SESSION TRANSACTION READ ONLY",
+        ),
+    )
+
+
+async def fetch_market(sql: str, params: dict) -> list[dict]:
+    async with get_market_engine().connect() as conn:
+        result = await conn.execute(text(sql), params)
+        return [dict(row) for row in result.mappings()]
