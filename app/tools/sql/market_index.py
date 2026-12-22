@@ -53,10 +53,35 @@ async def get_index_candles(args: MarketIndexInput) -> dict[str, Any]:
     }
 
 
-@tool("get_market_index_candles", args_schema=MarketIndexInput)
+def build_chart(result: dict[str, Any]) -> dict[str, Any] | None:
+    """Line chart of closing values, oldest first, for the UI. Never sent to the model."""
+    candles = result["candles"][::-1]
+    if sum(c["close_value"] is not None for c in candles) < 2:
+        return None
+    return {
+        "type": "line",
+        "title": result["symbol"],
+        "x": [c["candle_at"][:10] for c in candles],
+        "series": [
+            {
+                "name": "Close",
+                "data": [
+                    None if c["close_value"] is None else float(c["close_value"])
+                    for c in candles
+                ],
+            }
+        ],
+    }
+
+
+@tool(
+    "get_market_index_candles",
+    args_schema=MarketIndexInput,
+    response_format="content_and_artifact",
+)
 async def market_index_tool(
     symbol: str, date_from: Any = None, date_to: Any = None, limit: int = 30
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Get daily market index OHLC and volume from the market database, newest first.
 
     Use for index values and historical movements, not news explanations. Dates are inclusive.
@@ -67,7 +92,9 @@ async def market_index_tool(
         symbol=symbol, date_from=date_from, date_to=date_to, limit=limit
     )
     try:
-        return await get_index_candles(args)
+        result = await get_index_candles(args)
     except SQLAlchemyError, RuntimeError:
         logger.exception("market index query failed")
-        return {"error": "Market index data is temporarily unavailable.", "candles": []}
+        error = "Market index data is temporarily unavailable."
+        return {"error": error, "candles": []}, None
+    return result, build_chart(result)

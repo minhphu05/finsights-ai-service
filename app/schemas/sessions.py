@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from app.schemas.runs import RunResponse
+from app.schemas.runs import ChartSpec, RunResponse
 
 
 def _as_utc(v: datetime) -> datetime:
@@ -35,6 +35,7 @@ class SessionMessage(BaseModel):
     text: str
     status: str
     created_at: UtcDatetime
+    charts: list[ChartSpec] = Field(default_factory=list)
 
 
 class SessionDetail(SessionSummary):

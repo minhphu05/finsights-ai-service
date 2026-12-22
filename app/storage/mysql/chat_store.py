@@ -68,7 +68,8 @@ async def list_sessions(user_uid: str, limit: int) -> list[dict[str, Any]]:
 
 async def list_messages(session_id: int) -> list[dict[str, Any]]:
     return await _fetch(
-        "SELECT turn, speaker, message_text, message_status, created_at "
+        "SELECT turn, speaker, message_text, message_status, created_at, "
+        "JSON_EXTRACT(ai_trace, '$.charts') AS charts "
         "FROM chat_messages WHERE session_id = :sid AND turn IS NOT NULL "
         "ORDER BY turn, (speaker = :assistant), id",
         {"sid": session_id, "assistant": ASSISTANT},
@@ -78,6 +79,11 @@ async def list_messages(session_id: int) -> list[dict[str, Any]]:
 def _json(value: Any) -> Any:
     # aiomysql returns JSON columns as text.
     return json.loads(value) if isinstance(value, str) else value
+
+
+def charts_of(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """Charts saved with an answer; the driver may return the JSON as text."""
+    return _json(row.get("charts")) or []
 
 
 async def latest_context(session_id: int) -> dict[str, Any] | None:

@@ -67,6 +67,17 @@ class TokenTally:
                 )
 
 
+def chart_artifacts(messages: Sequence[BaseMessage]) -> list[dict[str, Any]]:
+    """Charts the tools of this turn attached to their results, without repeats."""
+    charts: list[dict[str, Any]] = []
+    for message in messages:
+        if not isinstance(message, ToolMessage) or message.status == "error":
+            continue
+        if message.artifact and message.artifact not in charts:
+            charts.append(message.artifact)
+    return charts
+
+
 def progress_events(
     namespace: Sequence[str], updates: Mapping[str, Any]
 ) -> list[tuple[str, dict[str, Any]]]:
@@ -220,4 +231,5 @@ async def run_agent(
         output_tokens=output_tokens,
         cache_read_tokens=cache_read_tokens,
         tool_outputs=tool_outputs(messages),
+        charts=chart_artifacts(messages),
     )
