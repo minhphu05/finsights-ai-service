@@ -159,6 +159,7 @@ async def get_session(user: User, session_uid: str) -> Any:
             text=r["message_text"],
             status=r["message_status"],
             created_at=r["created_at"],
+            charts=chat_store.charts_of(r),
         )
         for r in rows
     ]
@@ -382,6 +383,7 @@ async def _turn(
             "tool_calls": [asdict(c) for c in result.tool_calls],
             "verified": result.verified,
             "unsupported": result.unsupported,
+            "charts": result.charts,
             "latency_ms": int((time.monotonic() - started) * 1000),
             # No column for it in finsights_ai: prompt_tokens includes these cache hits.
             "cache_read_tokens": result.cache_read_tokens,
@@ -397,6 +399,7 @@ async def _turn(
         ],
         verified=result.verified,
         unsupported=result.unsupported,
+        charts=result.charts,
     )
 
 

@@ -193,6 +193,7 @@ def test_run_returns_answer_and_trace(client, monkeypatch):
         "tool_calls": [{"name": "search_news", "args": {"symbol": "VCB"}, "ok": True}],
         "verified": True,
         "unsupported": [],
+        "charts": [],
     }
 
 

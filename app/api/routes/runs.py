@@ -82,4 +82,5 @@ async def create_run(
         ],
         verified=result.verified,
         unsupported=result.unsupported,
+        charts=result.charts,
     )

@@ -57,6 +57,8 @@ class RunResult:
     cache_read_tokens: int | None = None
     # For the agent benchmark's judge; the API responses do not expose it.
     tool_outputs: list[ToolOutput] = field(default_factory=list)
+    # Drawn by the UI from tool results; see workflow.chart_artifacts.
+    charts: list[dict[str, Any]] = field(default_factory=list)
 
 
 def tool_outputs(messages: Sequence[BaseMessage]) -> list[ToolOutput]:
