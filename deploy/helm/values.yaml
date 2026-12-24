@@ -30,6 +30,8 @@ resources:
 env:
   aiKeysFile: /opt/finsights-ai-service/data/provider_keys.json
   sourceReadonlyDsn: mysql+aiomysql://finsights_ai_ro@129.221.137.201:3306/finsights_news?charset=utf8mb4
+  # Same read-only account as sourceReadonlyDsn; needs SELECT on market_index_candles.
+  marketReadonlyDsn: mysql+aiomysql://finsights_ai_ro@129.221.137.201:3306/finsights_market?charset=utf8mb4
   sourceTlsCa: /opt/finsights-ai-service/certs/mysql-node-2-ca.pem
   chatDsn: mysql+aiomysql://finsights_ai_app@161.33.181.173:3306/finsights_ai?charset=utf8mb4
   chatTlsCa: /opt/finsights-ai-service/certs/mysql-node-1-ca.pem
