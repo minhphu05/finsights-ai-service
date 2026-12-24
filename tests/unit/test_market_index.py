@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.graph.workflow import chart_artifacts
+from app.schemas.market_index import INDEX_SYMBOLS
 from app.tools.sql import market_index
 
 
@@ -34,7 +35,7 @@ async def test_index_query_bounds_and_preserves_missing_values(monkeypatch):
         )
     )
     assert seen["params"] == {
-        "symbol": "HNX30",
+        "symbol": "HNX30-INDEX",
         "limit": 2,
         "date_from": date(2026, 12, 1),
         "date_to_exclusive": date(2026, 12, 19),
@@ -43,6 +44,31 @@ async def test_index_query_bounds_and_preserves_missing_values(monkeypatch):
     assert result["truncated"] is True
     assert result["candles"][0]["open_value"] is None
     assert result["candles"][0]["close_value"] == "123.45"
+
+
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [
+        ("VNINDEX", "VN-INDEX"),
+        ("vn index", "VN-INDEX"),
+        ("VN-INDEX", "VN-INDEX"),
+        ("VN30", "VN30-INDEX"),
+        ("HNX", "HNX-INDEX"),
+        ("HNXINDEX", "HNX-INDEX"),
+        ("HNX30", "HNX30-INDEX"),
+        ("HNX30TRI", "HNX30TRI"),
+        ("UPCOM", "UPCOM-INDEX"),
+        ("VN100", "VN100"),
+        ("NEW-INDEX", "NEW-INDEX"),
+    ],
+)
+def test_common_spellings_map_to_the_stored_symbol(written, stored):
+    assert market_index.MarketIndexInput(symbol=written).symbol == stored
+
+
+def test_every_stored_symbol_maps_to_itself():
+    for symbol in INDEX_SYMBOLS:
+        assert market_index.MarketIndexInput(symbol=symbol).symbol == symbol
 
 
 def test_invalid_date_range_and_limit():
@@ -77,7 +103,7 @@ async def test_tool_attaches_a_chart_the_model_does_not_see(monkeypatch):
 
     chart = {
         "type": "line",
-        "title": "VNINDEX",
+        "title": "VN-INDEX",
         "x": ["2026-12-17", "2026-12-18"],
         "series": [{"name": "Close", "data": [1240.0, 1254.5]}],
     }

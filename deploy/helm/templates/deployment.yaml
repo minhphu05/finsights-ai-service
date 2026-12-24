@@ -61,6 +61,8 @@ spec:
               value: {{ .Values.env.aiKeysFile | quote }}
             - name: MYSQL_SOURCE_READONLY_DSN
               value: {{ .Values.env.sourceReadonlyDsn | quote }}
+            - name: MYSQL_MARKET_READONLY_DSN
+              value: {{ .Values.env.marketReadonlyDsn | quote }}
             - name: MYSQL_SOURCE_TLS_CA
               value: {{ .Values.env.sourceTlsCa | quote }}
             - name: MYSQL_CHAT_DSN
@@ -76,6 +78,11 @@ spec:
             - name: AGENT_TIMEOUT_SECONDS
               value: {{ .Values.env.agentTimeoutSeconds | quote }}
             - name: MYSQL_AI_RO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.pipeline }}
+                  key: MYSQL_AI_RO_PASSWORD
+            - name: MYSQL_MARKET_RO_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.secrets.pipeline }}
