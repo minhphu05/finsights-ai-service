@@ -33,6 +33,9 @@ _EN_DATE = re.compile(
 )
 _DAY_MONTH = re.compile(r"\b(\d{1,2})/(\d{1,2})\b")
 _NUMBER = re.compile(r"(?<![\w.,/])\d+(?:[.,]\d+)*(?![\w/])")
+# "100 triệu" in the question also sources 100000000, which a calculation needs.
+_AMOUNT = re.compile(r"(?i)(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(nghìn|ngàn|triệu|tỷ|tỉ)\b")
+_UNITS = {"nghìn": 10**3, "ngàn": 10**3, "triệu": 10**6, "tỷ": 10**9, "tỉ": 10**9}
 _MONTHS = (
     "Jan",
     "Feb",
@@ -185,6 +188,12 @@ def verify_answer(
     }
     allowed |= {Decimal(d.year) for d in allowed_dates}
     allowed |= {Decimal(n) for t in data_texts if (n := _article_count(t)) is not None}
+
+    allowed |= {
+        value * _UNITS[unit.lower()]
+        for number, unit in _AMOUNT.findall(question)
+        for value in number_candidates(number)
+    }
 
     calculation_issues: list[str] = []
     for message in sources:

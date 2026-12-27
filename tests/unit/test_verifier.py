@@ -140,3 +140,22 @@ def test_negative_calculation_inputs_are_checked_by_magnitude() -> None:
     assert check("Gấp đôi là 500.", data, ok).passed
     bad = calc({"loss": "-999"}, "loss * 2", "-1998")
     assert not check("Gấp đôi là 1998.", data, bad).passed
+
+
+def test_amount_units_in_the_question_source_calculation_inputs():
+    calculation = ToolMessage(
+        '{"expression": "money / rate", "result": "3804.45", '
+        '"variables": {"money": "100000000", "rate": "26285"}}',
+        name="calculate",
+        tool_call_id="calc",
+    )
+    rate = ToolMessage("USD 26.285", name="search_news_content", tool_call_id="news")
+
+    result = verify_answer(
+        "Mua được 3.804,45 USD.",
+        [rate, calculation],
+        question="Với 100 triệu đồng mua được bao nhiêu USD?",
+        today=date(2026, 12, 27),
+    )
+
+    assert result.passed, result
