@@ -108,7 +108,7 @@ async def _probe(
             response = await client.post(
                 url,
                 json=body,
-                headers={"Authorization": f"Bearer {key}"},
+                headers={"Authorization": f"Bearer {key}"} if key else {},
             )
     except TimeoutError:
         return result("error", detail="timed out")

@@ -34,7 +34,7 @@ from app.graph.nodes.agent import AgentRunError, RunResult
 from app.graph.workflow import EventSink, TokenTally, run_agent
 from app.integrations.llm.config import ModelConfigError
 from app.integrations.llm.factory import get_chat_model
-from app.schemas.runs import ToolCallTrace
+from app.schemas.runs import ChartSpec, ToolCallTrace
 from app.schemas.sessions import (
     MessageRequest,
     SessionDetail,
@@ -159,7 +159,9 @@ async def get_session(user: User, session_uid: str) -> Any:
             text=r["message_text"],
             status=r["message_status"],
             created_at=r["created_at"],
-            charts=chat_store.charts_of(r),
+            charts=[
+                ChartSpec.model_validate(chart) for chart in chat_store.charts_of(r)
+            ],
         )
         for r in rows
     ]
@@ -399,7 +401,7 @@ async def _turn(
         ],
         verified=result.verified,
         unsupported=result.unsupported,
-        charts=result.charts,
+        charts=[ChartSpec.model_validate(chart) for chart in result.charts],
     )
 
 

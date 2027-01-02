@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
 from app.integrations import key_store
@@ -67,7 +68,21 @@ def test_broken_file_is_reported_and_not_overwritten(keys_file: Path) -> None:
     assert keys_file.read_text(encoding="utf-8") == "not json"
 
 
-def test_health_reports_missing_keys_without_calling_providers() -> None:
+def test_health_reports_missing_keys_and_probes_keyless_ollama(monkeypatch) -> None:
+    requests: list[dict] = []
+
+    class FakeAsyncClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, *, json, headers):
+            requests.append({"url": url, "body": json, "headers": headers})
+            return httpx.Response(200)
+
+    monkeypatch.setattr("app.api.routes.health.httpx.AsyncClient", FakeAsyncClient)
     body = client.get("/health/providers").json()
     assert body["status"] == "not_configured"
     assert body["jev"]["keys"] == ["typesafe"]
@@ -75,3 +90,8 @@ def test_health_reports_missing_keys_without_calling_providers() -> None:
     voyage = next(p for p in body["embedding"] if p["id"] == "voyage-3-large")
     assert voyage["status"] == "not_configured"
     assert voyage["keys"] == ["voyage"]
+    qwen = next(p for p in body["embedding"] if p["id"] == "qwen3-embedding:0.6b")
+    assert qwen["status"] == "ok"
+    assert qwen["keys"] == []
+    assert len(requests) == 1
+    assert requests[0]["headers"] == {}

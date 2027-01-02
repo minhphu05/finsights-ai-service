@@ -16,7 +16,7 @@ from app.api.routes.chat import configured_model
 from app.core.settings import get_settings
 from app.graph.nodes.agent import AgentRunError
 from app.graph.workflow import run_agent
-from app.schemas.runs import RunRequest, RunResponse, ToolCallTrace
+from app.schemas.runs import ChartSpec, RunRequest, RunResponse, ToolCallTrace
 from app.tools.calculator.calculate import calculate_tool
 from app.tools.rag.search_news_content import search_news_content_tool
 from app.tools.sql.count_news import count_news_tool
@@ -82,5 +82,5 @@ async def create_run(
         ],
         verified=result.verified,
         unsupported=result.unsupported,
-        charts=result.charts,
+        charts=[ChartSpec.model_validate(chart) for chart in result.charts],
     )

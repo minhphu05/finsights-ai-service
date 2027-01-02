@@ -158,6 +158,44 @@ async def test_cloudflare_missing_account_id_fails_before_any_request(
         await mod.embed(["q"], "query", client=_client(handler))
 
 
+@pytest.mark.anyio
+async def test_ollama_dialect_does_not_send_auth_and_accepts_no_usage(
+    monkeypatch,
+) -> None:
+    from app.integrations.providers import ProviderConfig
+
+    provider = ProviderConfig(
+        id="qwen3-embedding:0.6b",
+        kind="embedding",
+        dialect="ollama",
+        model="qwen3-embedding:0.6b",
+        url="http://ollama.test/v1/embeddings",
+        database="finsights_embeddings_qwen",
+        dimensions=1024,
+    )
+    monkeypatch.setattr(mod, "get_provider", lambda kind: provider)
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "Authorization" not in request.headers
+        body = json.loads(request.content)
+        seen.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"index": i, "embedding": [float(i), 1.0]}
+                    for i, _ in enumerate(body["input"])
+                ]
+            },
+        )
+
+    result = await mod.embed(["a", "b"], "query", client=_client(handler))
+    assert seen == [{"model": "qwen3-embedding:0.6b", "input": ["a", "b"]}]
+    assert result.vectors == [[0.0, 1.0], [1.0, 1.0]]
+    assert result.tokens == 0
+
+
 def test_an_embedding_model_needs_a_dialect_and_cloudflare_an_account() -> None:
     from app.integrations.providers import ProviderConfig
 

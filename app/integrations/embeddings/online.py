@@ -90,6 +90,8 @@ def build_request(
                 account_id=provider.account_id(), model=provider.model
             )
             return url, {"text": list(texts)}
+        case "ollama":
+            return provider.url, {"model": provider.model, "input": list(texts)}
     raise EmbeddingError(f"unsupported embedding dialect {provider.dialect!r}")
 
 
@@ -106,7 +108,8 @@ def parse_response(
                 payload, result
             ) or 0
         data = sorted(payload["data"], key=lambda d: d["index"])
-        return [d["embedding"] for d in data], payload["usage"]["total_tokens"]
+        tokens = (payload.get("usage") or {}).get("total_tokens", 0)
+        return [d["embedding"] for d in data], int(tokens or 0)
     except (KeyError, TypeError, EmbeddingRequestError) as exc:
         raise EmbeddingError(
             f"unrecognized embedding response ({type(exc).__name__})"
@@ -122,9 +125,8 @@ async def _request(
 ) -> tuple[list[list[float]], int]:
     for attempt in range(RETRIES + 1):
         try:
-            response = await client.post(
-                url, json=body, headers={"Authorization": f"Bearer {key}"}
-            )
+            headers = {"Authorization": f"Bearer {key}"} if key else {}
+            response = await client.post(url, json=body, headers=headers)
         except httpx.TransportError as exc:
             if attempt == RETRIES:
                 raise EmbeddingError(

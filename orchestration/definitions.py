@@ -140,7 +140,13 @@ def _postgres_dsn_for_target(target: str) -> str:
             .set(database="finsights_embeddings_qwen")
             .render_as_string(hide_password=False)
         )
-    raise ValueError("postgres_target must be 'primary' or 'qwen'")
+    if target == "voyage3_large":
+        return (
+            make_url(base_dsn)
+            .set(database="finsights_embeddings_voyage3_large")
+            .render_as_string(hide_password=False)
+        )
+    raise ValueError("postgres_target must be 'primary', 'qwen', or 'voyage3_large'")
 
 
 def _execute_news_embedding_op(context):
@@ -217,6 +223,23 @@ def preprocess_chunk_embed_news_qwen(context):
     _execute_news_embedding_op(context)
 
 
+@op(
+    name="preprocess_chunk_embed_news_voyage3_large",
+    out=Out(Nothing),
+    config_schema=_op_config_schema(
+        default_start_date="2026-01-01",
+        default_end_date="2027-01-01",
+        default_model="voyage-3-large",
+        default_provider="voyage",
+        default_postgres_target="voyage3_large",
+        default_page_size=100,
+    ),
+    description="Backfill licensed, financially relevant news into the isolated Voyage 3 Large pgvector database.",
+)
+def preprocess_chunk_embed_news_voyage3_large(context):
+    _execute_news_embedding_op(context)
+
+
 @job(
     name="news_embedding_backfill_job",
     tags=_run_tags(),
@@ -233,6 +256,15 @@ def news_embedding_backfill_job():
 )
 def news_embedding_qwen_backfill_job():
     preprocess_chunk_embed_news_qwen()
+
+
+@job(
+    name="news_embedding_voyage3_large_backfill_job",
+    tags=_run_tags(),
+    description="Backfill financial news into the isolated Voyage 3 Large embedding database.",
+)
+def news_embedding_voyage3_large_backfill_job():
+    preprocess_chunk_embed_news_voyage3_large()
 
 
 @schedule(
@@ -265,6 +297,10 @@ def news_embedding_daily_schedule(context):
 
 
 defs = Definitions(
-    jobs=[news_embedding_backfill_job, news_embedding_qwen_backfill_job],
+    jobs=[
+        news_embedding_backfill_job,
+        news_embedding_qwen_backfill_job,
+        news_embedding_voyage3_large_backfill_job,
+    ],
     schedules=[news_embedding_daily_schedule],
 )

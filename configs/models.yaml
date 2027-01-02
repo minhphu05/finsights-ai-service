@@ -10,7 +10,7 @@
 embedding:
   default: bge-m3
   models:
-    # `dialect` is the API the model speaks: voyage | cloudflare.
+    # `dialect` is the API the model speaks: voyage | cloudflare | ollama.
     - id: voyage-3-large
       dialect: voyage
       model: voyage-3-large
@@ -32,6 +32,15 @@ embedding:
       api_key_ref: key:cloudflare
       account_id_ref: key:cloudflare_account_id
       price_input_per_mtok: 0.012
+      price_output_per_mtok: 0
+
+    - id: qwen3-embedding:0.6b
+      dialect: ollama
+      model: qwen3-embedding:0.6b
+      database: finsights_embeddings_qwen
+      url: http://100.82.123.58:31434/v1/embeddings
+      dimensions: 1024
+      price_input_per_mtok: 0
       price_output_per_mtok: 0
 
 rerank:

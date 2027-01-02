@@ -74,7 +74,7 @@ def test_every_stored_symbol_maps_to_itself():
 def test_invalid_date_range_and_limit():
     with pytest.raises(ValidationError):
         market_index.MarketIndexInput(
-            symbol="HNX30", date_from="2026-12-19", date_to="2026-12-18"
+            symbol="HNX30", date_from=date(2026, 12, 19), date_to=date(2026, 12, 18)
         )
     with pytest.raises(ValidationError):
         market_index.MarketIndexInput(symbol="HNX3y0", limit=101)

@@ -22,8 +22,8 @@ DEFAULT_FILE = _ROOT / "configs" / "models.yaml"
 
 Kind = Literal["embedding", "rerank"]
 KINDS: tuple[Kind, ...] = ("embedding", "rerank")
-# Embedding APIs: voyage, and Cloudflare Workers AI (`@cf/...` models)
-Dialect = Literal["voyage", "cloudflare"]
+# Embedding APIs: Voyage, Cloudflare Workers AI (`@cf/...` models), and Ollama.
+Dialect = Literal["voyage", "cloudflare", "ollama"]
 
 
 class ProviderConfigError(ValueError):
@@ -37,7 +37,7 @@ class ProviderConfig(BaseModel):
     kind: Kind
     model: Annotated[str, Field(min_length=1)]
     url: Annotated[str, Field(min_length=1)]
-    api_key_ref: Annotated[str, Field(pattern=r"^[a-z]+:.+$")]
+    api_key_ref: Annotated[str, Field(pattern=r"^[a-z]+:.+$")] | None = None
     # embedding only: the API shape the model speaks, like `dialect` of an LLM
     dialect: Dialect | None = None
     # embedding only: vector size sent to the API (voyage)
@@ -56,10 +56,16 @@ class ProviderConfig(BaseModel):
             raise ValueError(f"embedding model {self.id!r} needs a dialect")
         if self.dialect == "cloudflare" and self.account_id_ref is None:
             raise ValueError(f"cloudflare model {self.id!r} needs account_id_ref")
+        if self.dialect in {"voyage", "cloudflare"} and self.api_key_ref is None:
+            raise ValueError(f"{self.dialect} model {self.id!r} needs api_key_ref")
         return self
 
     def api_key(self) -> str:
         """The key this provider uses; the error names the key, never its value."""
+        if self.api_key_ref is None:
+            if self.dialect == "ollama":
+                return ""
+            raise ProviderConfigError(f"{self.id!r} has no api_key_ref")
         return _resolve(self.api_key_ref)
 
     def account_id(self) -> str:

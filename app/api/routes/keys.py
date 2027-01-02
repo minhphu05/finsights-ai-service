@@ -43,7 +43,8 @@ def known_keys() -> list[str]:
     """Every key name the configured models refer to, in config order."""
     refs = [m.api_key_ref for m in load_catalog().models]
     for provider in get_registry().providers:
-        refs.append(provider.api_key_ref)
+        if provider.api_key_ref:
+            refs.append(provider.api_key_ref)
         if provider.account_id_ref:
             refs.append(provider.account_id_ref)
     names = [ref.partition(":")[2] for ref in refs]
